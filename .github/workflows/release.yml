@@ -184,7 +184,7 @@ jobs:
   package-macos:
     name: Package (macOS universal)
     needs: build-macos
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     permissions:
       contents: read
