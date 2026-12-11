@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Existing source tag matching Cargo.toml (e.g. v1.2.0)"
-        required: false
+        description: "Version matching Cargo.toml (e.g. v1.3.0)"
+        required: true
         type: string
 
 env:
@@ -25,6 +25,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.version || github.ref_name }}
           SOURCE_REF: ${{ github.ref }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - <<'PYTHON'
           import os, tomllib
@@ -32,7 +33,11 @@ jobs:
           with open('Cargo.toml', 'rb') as f:
               version = tomllib.load(f)['package']['version']
           assert os.environ['RELEASE_TAG'] == 'v' + version, 'Tag must match Cargo.toml'
-          assert os.environ['SOURCE_REF'] == 'refs/tags/v' + version, 'Release must run from its source tag, not a branch'
+          if os.environ['EVENT_NAME'] == 'push':
+              assert os.environ['SOURCE_REF'] == 'refs/tags/v' + version, 'Release must run from its source tag'
+          else:
+              assert os.environ['EVENT_NAME'] == 'workflow_dispatch', 'Unsupported release trigger'
+              assert os.environ['SOURCE_REF'].startswith('refs/heads/'), 'Manual validation must run from a branch'
           assert Path(f'docs/releases/{version}.md').is_file(), 'Add versioned release notes before tagging'
           PYTHON
       - run: cargo test --locked
@@ -439,6 +444,7 @@ jobs:
   # ── Multi-arch container image → GHCR ─────────────────────────────
   docker:
     name: Container image
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -499,6 +505,7 @@ jobs:
   # ── Create GitHub Release ─────────────────────────────────────────
   release:
     name: GitHub Release
+    if: github.event_name == 'push'
     needs: [package, package-synology, build-windows, package-macos, docker]
     runs-on: ubuntu-latest
     permissions:
