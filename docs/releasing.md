@@ -35,6 +35,15 @@ The macOS package job combines native Intel and Apple Silicon builds into one un
 
 The `.p8` and `.p12` files belong in ignored local `crt/` storage and must not be committed. A manual workflow run from a branch validates build, signing and notarization and leaves artifacts attached to that run; it does not publish to GitHub Releases or GHCR. A matching version tag runs the complete release, including public GitHub, GHCR and Synology publication.
 
+## Microsoft Store Windows installer
+
+The public release workflow continues to ship the Windows ZIP. The separate
+manual `Package Windows installer` workflow produces an unsigned Inno Setup
+`.exe` preview for installation and UX review; it does not sign, publish a
+release, or host the file. Add the Windows signing integration after selecting
+and configuring the certificate provider. See
+[Windows Store installer preparation](windows-store-installer.md).
+
 There is no local official client publishing script, Google client publisher or Cloudsmith path. Existing Google client packages are historical mirrors; they are not the current client release channel. No GCP or Cloudsmith secret is required by this workflow. Manual workflow dispatch is validation-only and requires the branch's Cargo version and `docs/releases` entry to match the supplied version. Publish only by pushing the matching source tag after review.
 
 The private server (`../rust-rpxy`) uses a different sequence: local Apple Silicon builds via `scripts/build-and-publish.sh`, Google Artifact Registry `tunnel-proxy-apt` / `tunnel-proxy-yum`, then deployment of the same tested local binary. Server GitHub Actions run checks only.

@@ -1,0 +1,96 @@
+name: Package Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Installer version (for example 1.3.0)
+        required: true
+        type: string
+        default: 1.3.0
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows-installer:
+    name: Build Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate version
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:APP_VERSION -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
+            throw "Invalid version: $env:APP_VERSION"
+          }
+          $manifest = Get-Content Cargo.toml -Raw
+          if ($manifest -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+            throw 'Could not read the package version from Cargo.toml.'
+          }
+          if ($Matches[1] -ne $env:APP_VERSION) {
+            throw "Installer version $env:APP_VERSION does not match Cargo.toml version $($Matches[1])."
+          }
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build client
+        run: cargo build --locked --bin tunnel-client --target x86_64-pc-windows-msvc --release
+
+      - name: Prepare offline payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path windows-package, dist | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/tunnel-client.exe windows-package/tunnel-client.exe
+          Copy-Item scripts/windows-install.ps1 windows-package/install.ps1
+          Copy-Item scripts/windows-uninstall.ps1 windows-package/uninstall.ps1
+          Copy-Item scripts/tunnel-client-svc.xml windows-package/tunnel-client-svc.xml
+          Copy-Item packaging/windows/README.txt windows-package/README.txt
+          Invoke-WebRequest `
+            -Uri 'https://github.com/winsw/winsw/releases/download/v3.0.0-alpha.11/WinSW-x64.exe' `
+            -OutFile windows-package/tunnel-client-svc.exe
+          $expected = 'a2daa6a33a9c2b791ae31d9092e7935c339d1e03e89bfb747618ce2f4e819e20'
+          $actual = (Get-FileHash windows-package/tunnel-client-svc.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "WinSW checksum mismatch: $actual" }
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Get-ChildItem ${env:ProgramFiles(x86)} -Directory -Filter 'Inno Setup*' |
+            ForEach-Object { Join-Path $_.FullName 'ISCC.exe' } |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup compiler was not found.' }
+          & $iscc "/DMyAppVersion=$env:APP_VERSION" packaging/windows/tunnel-client.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+
+      - name: Create checksum
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          $installer = "dist/tunnel-client-windows-$env:APP_VERSION.exe"
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $installer -Leaf)" | Set-Content dist/SHA256SUMS -Encoding ascii
+
+      - name: Upload unsigned installer preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: tunnel-client-windows-installer-preview-unsigned
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

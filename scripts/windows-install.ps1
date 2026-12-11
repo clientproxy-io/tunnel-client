@@ -25,9 +25,13 @@ Write-Host "=== clientproxy.io Tunnel Client Installer ===" -ForegroundColor Cya
 # --- Copy binaries and WinSW wrapper ---
 Write-Host "Installing to $InstallDir..."
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-Copy-Item "$ScriptDir\tunnel-client.exe"     "$InstallDir\tunnel-client.exe"     -Force
-Copy-Item "$ScriptDir\tunnel-client-svc.exe" "$InstallDir\tunnel-client-svc.exe" -Force
-Copy-Item "$ScriptDir\tunnel-client-svc.xml" "$InstallDir\tunnel-client-svc.xml" -Force
+$sourceDir = [System.IO.Path]::GetFullPath($ScriptDir).TrimEnd([char[]]@('\', '/'))
+$installPath = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd([char[]]@('\', '/'))
+if (-not [string]::Equals($sourceDir, $installPath, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Copy-Item "$ScriptDir\tunnel-client.exe"     "$InstallDir\tunnel-client.exe"     -Force
+    Copy-Item "$ScriptDir\tunnel-client-svc.exe" "$InstallDir\tunnel-client-svc.exe" -Force
+    Copy-Item "$ScriptDir\tunnel-client-svc.xml" "$InstallDir\tunnel-client-svc.xml" -Force
+}
 
 # --- Create config file (only if it doesn't already exist) ---
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
@@ -47,7 +51,7 @@ if (-not (Test-Path $ConfigFile)) {
     }
     @"
 # clientproxy.io Tunnel Client configuration
-# Edit this file, then run: Restart-Service tunnel-client
+# Edit this file, then run install.ps1 as Administrator to apply and start.
 
 # API endpoint — choose your region:
 #   https://api-us.clientproxy.io/api   (United States)
@@ -102,10 +106,16 @@ if (Get-Service $ServiceName -ErrorAction SilentlyContinue) {
     Write-Host "Updating existing service..."
     & $svc stop    | Out-Null
     & $svc uninstall
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to remove the existing $ServiceName service (exit code $LASTEXITCODE)."
+    }
 }
 
 Write-Host "Registering service..."
 & $svc install
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to register the $ServiceName service (exit code $LASTEXITCODE)."
+}
 
 if ($tunnelId -eq 'YOUR_TUNNEL_ID' -or $apiKey -eq 'YOUR_API_KEY') {
     Write-Host ""
@@ -116,6 +126,9 @@ if ($tunnelId -eq 'YOUR_TUNNEL_ID' -or $apiKey -eq 'YOUR_API_KEY') {
 } else {
     Write-Host "Starting service..."
     & $svc start
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to start the $ServiceName service (exit code $LASTEXITCODE)."
+    }
     Write-Host ""
     Write-Host "Done!" -ForegroundColor Green
     Get-Service $ServiceName | Select-Object Name, Status, StartType
