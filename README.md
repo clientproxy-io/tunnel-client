@@ -97,6 +97,14 @@ sudo systemctl enable --now tunnel-client
 
 ---
 
+### macOS
+
+Download `tunnel-client-macos-universal-<version>.pkg` from [Releases](https://github.com/clientproxy-io/tunnel-client/releases) and open it to install. The signed, notarized package installs the universal Intel and Apple Silicon binary at `/usr/local/bin/tunnel-client`.
+
+Run `tunnel-client --help` for options, or use the flags from the [Quick start](#quick-start) section.
+
+---
+
 ### Windows
 
 **Step 1 — Download**

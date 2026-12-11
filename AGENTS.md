@@ -4,7 +4,9 @@ This is the standalone open-source ClientProxy client, public repository `client
 
 ## Official release path
 
-The sole client release publisher is `.github/workflows/release.yml` on a `v*` source tag. It tests the client, builds Linux amd64/arm64/armv7 and Windows, packages Debian/RPM and Synology DSM 7, publishes multi-architecture GHCR images and a GitHub Release with checksums and `synology-feed.json`.
+The sole client release publisher is `.github/workflows/release.yml` on a `v*` source tag. It tests the client, builds Linux amd64/arm64/armv7, Windows and macOS Intel/Apple Silicon, packages Debian/RPM, Synology DSM 7 and a signed/notarized universal macOS `.pkg`, publishes multi-architecture GHCR images and a GitHub Release with checksums and `synology-feed.json`.
+
+The macOS job requires these repository Actions secrets: `MACOS_APP_CERT_P12_BASE64`, `MACOS_APP_CERT_PASSWORD`, `MACOS_INSTALLER_CERT_P12_BASE64`, `MACOS_INSTALLER_CERT_PASSWORD`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_API_KEY_P8`. Local signing material lives under ignored `crt/`; never commit or disclose its contents. Credentials are configured, but the signing/notarization workflow has not yet been exercised. A matching version tag publishes the full release, so do not push one for a dry run.
 
 Follow [docs/releasing.md](docs/releasing.md). Update `Cargo.toml`, the client entry in `Cargo.lock`, and `docs/releases/<version>.md` before tagging. Synology build numbers must increase; the package builder derives them from the version. The public release waits for platform packages and the container image to succeed.
 
@@ -27,4 +29,4 @@ The server repository's `scripts/e2e_tls_modes.py` tests both clients and server
 
 After a valid CONFIG, the client reports version, OS, architecture, Cargo target and installation method once to the authenticated `/runtime/client-tunnels/:id` coordinator endpoint. Each reconnect sends a new report; there is no periodic reporting or automatic retry. The stored version/platform remain available after disconnect. Reports are best effort with an eight-second timeout and do not change the tunnel protocol or require an enterprise plan for subscription API keys. No credentials or hostnames are included in the payload. `CLIENTPROXY_INSTALL_METHOD` overrides detection (`deb`, `rpm`, `docker`, `synology`, `windows-service`, `binary`, `unknown`); official packages set markers/environment. Older Windows service XML can be updated with the environment entry from the new template while preserving credentials.
 
-The coordinator Software column compares public GitHub stable releases and offers platform-specific update instructions. Deploy coordinator/rules/frontend before releasing upgraded binaries. This change is not included in existing 1.2.0 artifacts; version 1.3.0 and its release notes are prepared; push the matching tag only when publishing is requested.
+The coordinator Software column compares public GitHub stable releases and offers platform-specific update instructions. Deploy coordinator/rules/frontend before releasing upgraded binaries. This change is not included in existing 1.2.0 artifacts; version 1.3.0 and its release notes are prepared, including the macOS installer workflow; no 1.3.0 assets have been published. Push the matching tag only when publishing is requested.
